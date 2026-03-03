@@ -48,6 +48,4 @@ public class ApplicationConstants {
     public static final String PATCH = "PATCH";
 
     public static final String HEADER_X_CLIENT_TYPE = "X-Client-Type";
-
-    public static final String HEADER_X_TENANT_ID = "X-Tenant-Id";
 }

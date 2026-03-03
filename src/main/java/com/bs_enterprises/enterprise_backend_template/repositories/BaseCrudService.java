@@ -12,41 +12,38 @@ import java.util.Map;
  */
 public interface BaseCrudService<E> {
 
-    E create(E entity, String tenant);
+    E create(E entity);
 
     /**
      * Create an entity in a specified collection
      * Allows saving the entity to a different collection than the default
      *
      * @param entity the entity to create
-     * @param tenant the tenant/realm
      * @param collectionName the specific collection name to save to
      * @return the created entity
      */
-    E create(E entity, String tenant, String collectionName);
+    E create(E entity, String collectionName);
 
-    E update(String id, Map<String, Object> updates, String tenant);
+    E update(String id, Map<String, Object> updates);
 
     long bulkUpdateByFilters(
             Map<String, Object> filters,
-            Map<String, Object> updates,
-            String tenant
+            Map<String, Object> updates
     );
 
-    void delete(String id, String tenant);
+    void delete(String id);
 
-    E getById(String id, String tenant);
+    E getById(String id);
 
     Page<E> search(
             Map<String, Object> searchParams,
             int page,
-            int size,
-            String tenant
+            int size
     );
 
-    long bulkDeleteByIds(List<String> ids, String tenant);
+    long bulkDeleteByIds(List<String> ids);
 
-    long bulkDeleteByFilters(Map<String, Object> filters, String tenant);
+    long bulkDeleteByFilters(Map<String, Object> filters);
 
-    long countByFilters(Map<String, Object> filters, String tenant);
+    long countByFilters(Map<String, Object> filters);
 }

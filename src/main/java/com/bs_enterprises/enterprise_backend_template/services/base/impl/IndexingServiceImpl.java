@@ -2,7 +2,6 @@ package com.bs_enterprises.enterprise_backend_template.services.base.impl;
 
 import com.bs_enterprises.enterprise_backend_template.constants.MongoDBConstants;
 import com.bs_enterprises.enterprise_backend_template.models.users.IndexEntry;
-import com.bs_enterprises.enterprise_backend_template.services.base.DatabaseService;
 import com.bs_enterprises.enterprise_backend_template.services.base.IndexingService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,11 +18,8 @@ import java.util.List;
 @RequiredArgsConstructor
 public class IndexingServiceImpl implements IndexingService {
 
-
-    private final DatabaseService databaseService;
-
-    public void createIndexEntry(String tenant, MongoTemplate optionalMongoTemplate, String value, String collectionName) {
-        MongoTemplate mongoTemplate = getMongoTemplate(tenant, optionalMongoTemplate);
+    @Override
+    public void createIndexEntry(MongoTemplate mongoTemplate, String value, String collectionName) {
         IndexEntry indexEntry = new IndexEntry(value);
         try {
             mongoTemplate.insert(indexEntry, collectionName);
@@ -38,24 +34,16 @@ public class IndexingServiceImpl implements IndexingService {
         }
     }
 
-    private MongoTemplate getMongoTemplate(String tenant, MongoTemplate optionalMongoTemplate) {
-        MongoTemplate mongoTemplate = optionalMongoTemplate;
-        if (mongoTemplate == null) {
-            mongoTemplate = databaseService.changeDatabaseAndGetNewMongoTemplate(tenant);
-        }
-        return mongoTemplate;
-    }
-
-    public boolean isValueExists(String tenant, MongoTemplate optionalMongoTemplate, String value, String collectionName) {
-        MongoTemplate mongoTemplate = getMongoTemplate(tenant, optionalMongoTemplate);
+    @Override
+    public boolean isValueExists(MongoTemplate mongoTemplate, String value, String collectionName) {
         IndexEntry entry = mongoTemplate.findById(value, IndexEntry.class, collectionName);
         boolean exists = entry != null;
         log.info("Checked existence of value: {} in collection: {} - Exists: {}", value, collectionName, exists);
         return exists;
     }
 
-    public void deleteIndexEntry(String tenant, MongoTemplate optionalMongoTemplate, String value, String collectionName) {
-        MongoTemplate mongoTemplate = getMongoTemplate(tenant, optionalMongoTemplate);
+    @Override
+    public void deleteIndexEntry(MongoTemplate mongoTemplate, String value, String collectionName) {
         IndexEntry deleted = mongoTemplate.findAndRemove(
                 Query.query(
                         Criteria.where(MongoDBConstants.FIELD_ID).is(value)
@@ -67,17 +55,15 @@ public class IndexingServiceImpl implements IndexingService {
         log.info("Deleted index entry for value: {} in collection: {} - Success: {}", value, collectionName, success);
     }
 
-    public long countDocumentsInCollection(String tenant, MongoTemplate optionalMongoTemplate, String collectionName) {
-        MongoTemplate mongoTemplate = getMongoTemplate(tenant, optionalMongoTemplate);
+    @Override
+    public long countDocumentsInCollection(MongoTemplate mongoTemplate, String collectionName) {
         long count = mongoTemplate.getCollection(collectionName).countDocuments();
         log.info("Total documents in collection '{}': {}", collectionName, count);
         return count;
     }
 
     @Override
-    public boolean existsDocumentById(String tenant, MongoTemplate optionalMongoTemplate, String id, String collectionName) {
-        MongoTemplate mongoTemplate = getMongoTemplate(tenant, optionalMongoTemplate);
-
+    public boolean existsDocumentById(MongoTemplate mongoTemplate, String id, String collectionName) {
         Object result = mongoTemplate.findById(id, Object.class, collectionName);
         boolean exists = (result != null);
 
@@ -89,13 +75,10 @@ public class IndexingServiceImpl implements IndexingService {
 
     @Override
     public boolean existsAllDocumentsByIds(
-            String tenant,
-            MongoTemplate optionalMongoTemplate,
+            MongoTemplate mongoTemplate,
             List<String> ids,
             String collectionName
     ) {
-        MongoTemplate mongoTemplate = getMongoTemplate(tenant, optionalMongoTemplate);
-
         if (ids == null || ids.isEmpty()) {
             log.warn("existsAllDocumentsByIds called with empty/null id list for collection='{}'", collectionName);
             return true;
@@ -111,6 +94,4 @@ public class IndexingServiceImpl implements IndexingService {
 
         return allExist;
     }
-
-
 }

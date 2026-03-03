@@ -9,7 +9,6 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = lombok.AccessLevel.PRIVATE)
 public final class ExecutionKeys {
 
-    public static final String REALM_REQUIRED = "execution.realm.required";
 
     public static final String USER_ID_ALREADY_EXISTS = "execution.user-id.already-exists";
     public static final String EMAIL_ALREADY_EXISTS = "execution.email.already-exists";

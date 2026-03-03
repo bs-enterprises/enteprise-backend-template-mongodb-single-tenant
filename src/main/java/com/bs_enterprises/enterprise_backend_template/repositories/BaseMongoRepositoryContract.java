@@ -7,27 +7,26 @@ import java.util.Map;
 
 public interface BaseMongoRepositoryContract<T> {
 
-    T create(T entity, String tenant);
+    T create(T entity);
 
-    T create(T entity, String tenant, String collectionName);
+    T create(T entity, String collectionName);
 
-    T update(String id, Map<String, Object> updates, String tenant);
+    T update(String id, Map<String, Object> updates);
 
     long bulkUpdateByFilters(
             Map<String, Object> filters,
-            Map<String, Object> updates,
-            String tenant
+            Map<String, Object> updates
     );
 
-    void delete(String id, String tenant);
+    void delete(String id);
 
-    T getById(String id, String tenant);
+    T getById(String id);
 
-    Page<T> search(Map<String, Object> searchParams, int page, int size, String tenant);
+    Page<T> search(Map<String, Object> searchParams, int page, int size);
 
-    long bulkDeleteByIds(List<String> ids, String tenant);
+    long bulkDeleteByIds(List<String> ids);
 
-    long bulkDeleteByFilters(Map<String, Object> filters, String tenant);
+    long bulkDeleteByFilters(Map<String, Object> filters);
 
-    long countByFilters(Map<String, Object> filters, String tenant);
+    long countByFilters(Map<String, Object> filters);
 }

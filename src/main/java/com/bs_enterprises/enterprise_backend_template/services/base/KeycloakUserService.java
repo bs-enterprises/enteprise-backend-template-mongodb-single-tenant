@@ -8,38 +8,37 @@ import java.util.List;
 public interface KeycloakUserService {
 
     /**
-     * Create a Keycloak user in the given realm for the studio and return created user id.
-     * realmName is treated as the tenant. studioId is stored as user attribute "studioId".
+     * Create a Keycloak user in the configured realm and return the created user id.
      */
-    String createUser(String realmName, KeycloakUserModel model);
+    String createUser(KeycloakUserModel model);
 
     /**
-     * Get a user by id and ensure it belongs to the studio (studioId attribute).
+     * Get a user by id from the configured realm.
      */
-    UserRepresentation getUser(String realmName, String studioId, String userId);
+    UserRepresentation getUser(String studioId, String userId);
 
     /**
-     * Update a user by id (overwrites fields from model) and keep studio attribute unchanged.
+     * Update a user by id (overwrites fields from model).
      */
-    void updateUser(String realmName, String userId, KeycloakUserModel model);
+    void updateUser(String userId, KeycloakUserModel model);
 
     /**
-     * Delete a user by id after verifying studio ownership.
+     * Delete a user by id.
      */
-    void deleteUser(String realmName, String userId);
+    void deleteUser(String userId);
 
     /**
-     * Search users (Keycloak search param). Results are filtered by studioId.
+     * Search users in the configured realm.
      */
-    List<UserRepresentation> searchUsers(String realmName, String search, int first, int max);
+    List<UserRepresentation> searchUsers(String search, int first, int max);
 
     /**
-     * Find users by username (fuzzy). Results are filtered by studioId.
+     * Find users by username (fuzzy) in the configured realm.
      */
-    List<UserRepresentation> findByUsername(String realmName, String username, int first, int max);
+    List<UserRepresentation> findByUsername(String username, int first, int max);
 
     /**
-     * Set password for a user (non-temporary by default) after verifying studio ownership.
+     * Set password for a user (non-temporary by default).
      */
-    void setPassword(String realmName, String studioId, String userId, String password, boolean temporary);
+    void setPassword(String studioId, String userId, String password, boolean temporary);
 }

@@ -28,12 +28,12 @@ public abstract class AbstractCrudController<E, C>
     protected abstract String bulkUpdatedKey();
     protected abstract String bulkDeletedKey();
 
-    protected abstract E createFromCarrier(C carrier, String tenant);
+    protected abstract E createFromCarrier(C carrier);
 
     // ---------------- CREATE ----------------
     @Override
-    public ApiResponse<E> create(C carrier, String tenant) {
-        E created = createFromCarrier(carrier, tenant);
+    public ApiResponse<E> create(C carrier) {
+        E created = createFromCarrier(carrier);
 
         return ApiResponse.success(
                 createdKey(),
@@ -44,8 +44,8 @@ public abstract class AbstractCrudController<E, C>
 
     // ---------------- UPDATE ----------------
     @Override
-    public ApiResponse<E> update(String id, Map<String, Object> updates, String tenant) {
-        E updated = service.update(id, updates, tenant);
+    public ApiResponse<E> update(String id, Map<String, Object> updates) {
+        E updated = service.update(id, updates);
 
         return ApiResponse.success(
                 updatedKey(),
@@ -56,8 +56,8 @@ public abstract class AbstractCrudController<E, C>
 
     // ---------------- GET BY ID ----------------
     @Override
-    public ApiResponse<E> getById(String id, String tenant) {
-        E data = service.getById(id, tenant);
+    public ApiResponse<E> getById(String id) {
+        E data = service.getById(id);
 
         return ApiResponse.success(
                 fetchedKey(),
@@ -71,10 +71,9 @@ public abstract class AbstractCrudController<E, C>
     public ApiResponse<Page<E>> search(
             Map<String, Object> searchParams,
             int page,
-            int size,
-            String tenant
+            int size
     ) {
-        Page<E> result = service.search(searchParams, page, size, tenant);
+        Page<E> result = service.search(searchParams, page, size);
 
         return ApiResponse.success(
                 listedKey(),
@@ -85,8 +84,8 @@ public abstract class AbstractCrudController<E, C>
 
     // ---------------- DELETE ----------------
     @Override
-    public ApiResponse<Void> delete(String id, String tenant) {
-        service.delete(id, tenant);
+    public ApiResponse<Void> delete(String id) {
+        service.delete(id);
 
         return ApiResponse.success(
                 deletedKey(),
@@ -96,7 +95,7 @@ public abstract class AbstractCrudController<E, C>
 
     // ---------------- BULK UPDATE ----------------
     @Override
-    public ApiResponse<Long> bulkUpdate(Map<String, Object> request, String tenant) {
+    public ApiResponse<Long> bulkUpdate(Map<String, Object> request) {
         Map<String, Object> filters = objectMapper.convertValue(
                 request.get("filters"),
                 new TypeReference<Map<String, Object>>() {}
@@ -107,7 +106,7 @@ public abstract class AbstractCrudController<E, C>
                 new TypeReference<Map<String, Object>>() {}
         );
 
-        long count = service.bulkUpdateByFilters(filters, updates, tenant);
+        long count = service.bulkUpdateByFilters(filters, updates);
 
         return ApiResponse.success(
                 bulkUpdatedKey(),
@@ -118,8 +117,8 @@ public abstract class AbstractCrudController<E, C>
 
     // ---------------- BULK DELETE BY IDS ----------------
     @Override
-    public ApiResponse<Long> bulkDeleteByIds(List<String> ids, String tenant) {
-        long count = service.bulkDeleteByIds(ids, tenant);
+    public ApiResponse<Long> bulkDeleteByIds(List<String> ids) {
+        long count = service.bulkDeleteByIds(ids);
 
         return ApiResponse.success(
                 bulkDeletedKey(),
@@ -131,10 +130,9 @@ public abstract class AbstractCrudController<E, C>
     // ---------------- BULK DELETE BY FILTERS ----------------
     @Override
     public ApiResponse<Long> bulkDeleteByFilters(
-            Map<String, Object> filters,
-            String tenant
+            Map<String, Object> filters
     ) {
-        long count = service.bulkDeleteByFilters(filters, tenant);
+        long count = service.bulkDeleteByFilters(filters);
 
         return ApiResponse.success(
                 bulkDeletedKey(),

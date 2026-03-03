@@ -1,6 +1,5 @@
 package com.bs_enterprises.enterprise_backend_template.services.common;
 
-import com.bs_enterprises.enterprise_backend_template.models.tokens.UsernameAndRealm;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -416,72 +415,6 @@ public class TokenContextService {
     }
 
     /**
-     * Get issuer from token
-     *
-     * @return Issuer URL or null if not found
-     */
-    public String getIssuer() {
-        try {
-            Jwt jwt = getJwtToken();
-            if (jwt == null) {
-                log.warn("Cannot get issuer: JWT token is null");
-                return null;
-            }
-            return jwt.getClaimAsString("iss");
-        } catch (Exception e) {
-            log.error("Error extracting issuer from token: {}", e.getMessage(), e);
-            return null;
-        }
-    }
-
-    /**
-     * Get realm name from issuer URL
-     * Extracts realm name from issuer like "http://localhost:8080/realms/test-realm" -> "test-realm"
-     *
-     * @return Realm name or null if not found
-     */
-    public String getRealmName() {
-        try {
-            String issuer = getIssuer();
-            if (issuer == null) {
-                return null;
-            }
-            // Extract realm name from issuer URL (last segment)
-            int lastSlashIndex = issuer.lastIndexOf("/");
-            if (lastSlashIndex != -1 && lastSlashIndex < issuer.length() - 1) {
-                return issuer.substring(lastSlashIndex + 1);
-            }
-            return null;
-        } catch (Exception e) {
-            log.error("Error extracting realm name from issuer: {}", e.getMessage(), e);
-            return null;
-        }
-    }
-
-    /**
-     * Get username and realm together from the token
-     * Combines preferred_username claim with extracted realm name from issuer URL
-     *
-     * @return UsernameAndRealm record containing both username and realm
-     */
-    public UsernameAndRealm getUsernameAndRealm() {
-        try {
-            String username = getPreferredUsername();
-            String realm = getRealmName();
-
-            if (username == null) {
-                log.warn("Cannot get username and realm: username is null");
-                return new UsernameAndRealm(null, realm);
-            }
-
-            return new UsernameAndRealm(username, realm);
-        } catch (Exception e) {
-            log.error("Error extracting username and realm from token: {}", e.getMessage(), e);
-            return new UsernameAndRealm(null, null);
-        }
-    }
-
-    /**
      * Log current token context information (for debugging)
      */
     public void logTokenContext() {
@@ -492,8 +425,6 @@ public class TokenContextService {
         log.info("Email: {}", getEmail());
         log.info("Full Name: {}", getFullName());
         log.info("Roles: {}", getRoles());
-        log.info("Realm: {}", getRealmName());
-        log.info("Issuer: {}", getIssuer());
         log.info("================================");
     }
 }

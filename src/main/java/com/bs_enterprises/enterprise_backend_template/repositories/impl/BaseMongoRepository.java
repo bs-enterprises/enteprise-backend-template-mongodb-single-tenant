@@ -3,7 +3,6 @@ package com.bs_enterprises.enterprise_backend_template.repositories.impl;
 import com.bs_enterprises.enterprise_backend_template.constants.MongoDBConstants;
 import com.bs_enterprises.enterprise_backend_template.keys.DatabaseKeys;
 import com.bs_enterprises.enterprise_backend_template.repositories.BaseMongoRepositoryContract;
-import com.bs_enterprises.enterprise_backend_template.services.base.DatabaseService;
 import com.bs_enterprises.enterprise_backend_template.services.base.IndexingService;
 import com.bs_enterprises.enterprise_backend_template.utils.QueryBuilderUtil;
 import lombok.RequiredArgsConstructor;
@@ -26,7 +25,7 @@ import java.util.Map;
 @Slf4j
 public abstract class BaseMongoRepository<T> implements BaseMongoRepositoryContract<T> {
 
-    protected final DatabaseService databaseService;
+    protected final MongoTemplate mongoTemplate;
     protected final IndexingService indexingService;
 
     /**
@@ -37,75 +36,59 @@ public abstract class BaseMongoRepository<T> implements BaseMongoRepositoryContr
     protected abstract String getCollectionName();
 
     @Override
-    public T create(T entity, String tenant) {
-        log.info("create called — tenant='{}', entity='{}'", tenant, getEntityClass().getSimpleName());
-        MongoTemplate mongoTemplate = databaseService.changeDatabaseAndGetNewMongoTemplate(tenant);
-
+    public T create(T entity) {
+        log.info("create called — entity='{}'", getEntityClass().getSimpleName());
         try {
             @SuppressWarnings("unchecked")
             T saved = mongoTemplate.insert(entity, getCollectionName());
-            log.info("create completed — tenant='{}', entity='{}'", tenant, getEntityClass().getSimpleName());
+            log.info("create completed — entity='{}'", getEntityClass().getSimpleName());
             return saved;
         } catch (Exception ex) {
-            log.error("create failed — tenant='{}', entity='{}', error={}",
-                    tenant, getEntityClass().getSimpleName(), ex.getMessage(), ex);
+            log.error("create failed — entity='{}', error={}",
+                    getEntityClass().getSimpleName(), ex.getMessage(), ex);
             throw new IllegalStateException(DatabaseKeys.CREATION_FAILED);
         }
     }
 
     @Override
-    public T create(T entity, String tenant, String collectionName) {
-        log.info("create called — tenant='{}', entity='{}', collection='{}'", tenant, getEntityClass().getSimpleName(), collectionName);
-        MongoTemplate mongoTemplate = databaseService.changeDatabaseAndGetNewMongoTemplate(tenant);
-
+    public T create(T entity, String collectionName) {
+        log.info("create called — entity='{}', collection='{}'", getEntityClass().getSimpleName(), collectionName);
         try {
             @SuppressWarnings("unchecked")
             T saved = mongoTemplate.insert(entity, collectionName);
-            log.info("create completed — tenant='{}', entity='{}', collection='{}'", tenant, getEntityClass().getSimpleName(), collectionName);
+            log.info("create completed — entity='{}', collection='{}'", getEntityClass().getSimpleName(), collectionName);
             return saved;
         } catch (Exception ex) {
-            log.error("create failed — tenant='{}', entity='{}', collection='{}', error={}",
-                    tenant, getEntityClass().getSimpleName(), collectionName, ex.getMessage(), ex);
+            log.error("create failed — entity='{}', collection='{}', error={}",
+                    getEntityClass().getSimpleName(), collectionName, ex.getMessage(), ex);
             throw new IllegalStateException(DatabaseKeys.CREATION_FAILED);
         }
     }
 
-    /**
-     * Update by id using Map of updates (pre-cleaned and filtered by AbstractMongoCrudService).
-     * Returns the updated document using findAndModify in one round-trip.
-     */
     @Override
     public T update(
             String id,
-            Map<String, Object> updates,
-            String tenant
+            Map<String, Object> updates
     ) {
         log.info(
-                "update called — tenant='{}', id='{}', entity='{}', fields={}",
-                tenant,
+                "update called — id='{}', entity='{}', fields={}",
                 id,
                 getEntityClass().getSimpleName(),
                 updates == null ? "{}" : updates.keySet()
         );
 
-        MongoTemplate mongoTemplate =
-                databaseService.changeDatabaseAndGetNewMongoTemplate(tenant);
-
         if (updates == null || updates.isEmpty()) {
             throw new IllegalStateException(DatabaseKeys.INVALID_UPDATE_PAYLOAD);
         }
 
-        // ...existing code...
-
         if (!indexingService.existsDocumentById(
-                tenant,
                 mongoTemplate,
                 id,
                 getCollectionName()
         )) {
             log.warn(
-                    "update — tenant='{}', id='{}': not found in collection='{}'",
-                    tenant, id, getCollectionName()
+                    "update — id='{}': not found in collection='{}'",
+                    id, getCollectionName()
             );
             throw new IllegalStateException(DatabaseKeys.RECORD_NOT_FOUND);
         }
@@ -119,7 +102,6 @@ public abstract class BaseMongoRepository<T> implements BaseMongoRepositoryContr
                 update.set(key, value);
             }
         });
-
 
         try {
             FindAndModifyOptions options =
@@ -135,23 +117,22 @@ public abstract class BaseMongoRepository<T> implements BaseMongoRepositoryContr
 
             if (updated == null) {
                 log.error(
-                        "update — tenant='{}', id='{}': findAndModify returned null for collection='{}'",
-                        tenant, id, getCollectionName()
+                        "update — id='{}': findAndModify returned null for collection='{}'",
+                        id, getCollectionName()
                 );
                 throw new IllegalStateException(DatabaseKeys.UPDATE_FAILED);
             }
 
             log.info(
-                    "update completed — tenant='{}', id='{}', entity='{}'",
-                    tenant, id, getEntityClass().getSimpleName()
+                    "update completed — id='{}', entity='{}'",
+                    id, getEntityClass().getSimpleName()
             );
 
             return updated;
 
         } catch (Exception ex) {
             log.error(
-                    "update failed — tenant='{}', id='{}', entity='{}', error={}",
-                    tenant,
+                    "update failed — id='{}', entity='{}', error={}",
                     id,
                     getEntityClass().getSimpleName(),
                     ex.getMessage(),
@@ -164,12 +145,10 @@ public abstract class BaseMongoRepository<T> implements BaseMongoRepositoryContr
     @Override
     public long bulkUpdateByFilters(
             Map<String, Object> filters,
-            Map<String, Object> updates,
-            String tenant
+            Map<String, Object> updates
     ) {
         log.info(
-                "bulkUpdateByFilters called — tenant='{}', entity='{}', filterKeys={}, updateKeys={}",
-                tenant,
+                "bulkUpdateByFilters called — entity='{}', filterKeys={}, updateKeys={}",
                 getEntityClass().getSimpleName(),
                 (filters == null ? "{}" : filters.keySet()),
                 (updates == null ? "{}" : updates.keySet())
@@ -182,9 +161,6 @@ public abstract class BaseMongoRepository<T> implements BaseMongoRepositoryContr
         if (updates == null || updates.isEmpty()) {
             throw new IllegalStateException(DatabaseKeys.INVALID_UPDATE_PAYLOAD);
         }
-
-        MongoTemplate mongoTemplate =
-                databaseService.changeDatabaseAndGetNewMongoTemplate(tenant);
 
         Query query = QueryBuilderUtil.buildQuery(filters);
         Update update = new Update();
@@ -202,8 +178,7 @@ public abstract class BaseMongoRepository<T> implements BaseMongoRepositoryContr
             long modified = result.getModifiedCount();
 
             log.info(
-                    "bulkUpdateByFilters completed — tenant='{}', collection='{}', modifiedCount={}",
-                    tenant,
+                    "bulkUpdateByFilters completed — collection='{}', modifiedCount={}",
                     getCollectionName(),
                     modified
             );
@@ -212,8 +187,7 @@ public abstract class BaseMongoRepository<T> implements BaseMongoRepositoryContr
 
         } catch (Exception ex) {
             log.error(
-                    "bulkUpdateByFilters failed — tenant='{}', collection='{}', error={}",
-                    tenant,
+                    "bulkUpdateByFilters failed — collection='{}', error={}",
                     getCollectionName(),
                     ex.getMessage(),
                     ex
@@ -222,68 +196,55 @@ public abstract class BaseMongoRepository<T> implements BaseMongoRepositoryContr
         }
     }
 
-
     @Override
-    public void delete(String id, String tenant) {
-        log.info("delete called — tenant='{}', id='{}', entity='{}'", tenant, id, getEntityClass().getSimpleName());
-        MongoTemplate mongoTemplate = databaseService.changeDatabaseAndGetNewMongoTemplate(tenant);
-
+    public void delete(String id) {
+        log.info("delete called — id='{}', entity='{}'", id, getEntityClass().getSimpleName());
         try {
             Query query = new Query(Criteria.where(MongoDBConstants.FIELD_ID).is(id));
             var result = mongoTemplate.remove(query, getEntityClass(), getCollectionName());
 
             if (result.getDeletedCount() == 0) {
-                log.warn("delete — tenant='{}', id='{}': not found in collection='{}'", tenant, id, getCollectionName());
+                log.warn("delete — id='{}': not found in collection='{}'", id, getCollectionName());
             }
 
-            log.info("delete completed — tenant='{}', id='{}', entity='{}'",
-                    tenant, id, getEntityClass().getSimpleName());
+            log.info("delete completed — id='{}', entity='{}'",
+                    id, getEntityClass().getSimpleName());
         } catch (Exception ex) {
-            log.error("delete failed — tenant='{}', id='{}', entity='{}', error={}",
-                    tenant, id, getEntityClass().getSimpleName(), ex.getMessage(), ex);
+            log.error("delete failed — id='{}', entity='{}', error={}",
+                    id, getEntityClass().getSimpleName(), ex.getMessage(), ex);
             throw new IllegalStateException(DatabaseKeys.DELETE_FAILED);
         }
     }
 
     @Override
-    public T getById(String id, String tenant) {
-        log.info("getById called — tenant='{}', id='{}', entity='{}'", tenant, id, getEntityClass().getSimpleName());
-        MongoTemplate mongoTemplate = databaseService.changeDatabaseAndGetNewMongoTemplate(tenant);
-
+    public T getById(String id) {
+        log.info("getById called — id='{}', entity='{}'", id, getEntityClass().getSimpleName());
         T found = mongoTemplate.findById(id, getEntityClass(), getCollectionName());
-        log.info("getById completed — tenant='{}', id='{}', entity='{}'", tenant, id, getEntityClass().getSimpleName());
+        log.info("getById completed — id='{}', entity='{}'", id, getEntityClass().getSimpleName());
         return found;
     }
 
     /**
      * Generic search using QueryBuilderUtil.buildQuery(searchParams).
-     * Index-agnostic, safe for all models.
      */
     @Override
-    public Page<T> search(Map<String, Object> searchParams, int page, int size, String tenant) {
+    public Page<T> search(Map<String, Object> searchParams, int page, int size) {
 
-        // ---- Defensive pagination limits ----
         int safePage = Math.max(0, page);
-        int safeSize = Math.min(Math.max(1, size), 100); // hard cap
+        int safeSize = Math.min(Math.max(1, size), 100);
 
         log.info(
-                "search called — tenant='{}', page={}, size={}, params={}",
-                tenant,
+                "search called — page={}, size={}, params={}",
                 safePage,
                 safeSize,
                 CollectionUtils.isEmpty(searchParams) ? "{}" : searchParams.keySet()
         );
 
-        MongoTemplate mongoTemplate =
-                databaseService.changeDatabaseAndGetNewMongoTemplate(tenant);
-
         try {
             Query query = QueryBuilderUtil.buildQuery(searchParams);
 
-            // ---- Count only once, before pagination ----
             long total = mongoTemplate.count(query, getEntityClass(), getCollectionName());
 
-            // ---- Apply pagination (skip + limit) ----
             Pageable pageable = PageRequest.of(safePage, safeSize);
             query.with(pageable);
 
@@ -291,8 +252,7 @@ public abstract class BaseMongoRepository<T> implements BaseMongoRepositoryContr
                     mongoTemplate.find(query, getEntityClass(), getCollectionName());
 
             log.info(
-                    "search completed — tenant='{}', totalMatches={}, returned={}, page={}, size={}",
-                    tenant,
+                    "search completed — totalMatches={}, returned={}, page={}, size={}",
                     total,
                     items.size(),
                     safePage,
@@ -303,8 +263,7 @@ public abstract class BaseMongoRepository<T> implements BaseMongoRepositoryContr
 
         } catch (Exception ex) {
             log.error(
-                    "search failed — tenant='{}', error={}",
-                    tenant,
+                    "search failed — error={}",
                     ex.getMessage(),
                     ex
             );
@@ -313,89 +272,80 @@ public abstract class BaseMongoRepository<T> implements BaseMongoRepositoryContr
     }
 
     @Override
-    public long bulkDeleteByIds(List<String> ids, String tenant) {
-        log.info("bulkDeleteByIds called — tenant='{}', entity='{}', idsCount={}",
-                tenant, getEntityClass().getSimpleName(), (ids == null ? 0 : ids.size()));
+    public long bulkDeleteByIds(List<String> ids) {
+        log.info("bulkDeleteByIds called — entity='{}', idsCount={}",
+                getEntityClass().getSimpleName(), (ids == null ? 0 : ids.size()));
 
         if (CollectionUtils.isEmpty(ids)) {
-            log.warn("bulkDeleteByIds — tenant='{}': empty ids provided for collection='{}'", tenant, getCollectionName());
+            log.warn("bulkDeleteByIds — empty ids provided for collection='{}'", getCollectionName());
             return 0L;
         }
-
-        MongoTemplate mongoTemplate = databaseService.changeDatabaseAndGetNewMongoTemplate(tenant);
 
         try {
             Query query = new Query(Criteria.where(MongoDBConstants.FIELD_ID).in(ids));
             var result = mongoTemplate.remove(query, getEntityClass(), getCollectionName());
             long deleted = result.getDeletedCount();
 
-            log.info("bulkDeleteByIds completed — tenant='{}', collection='{}', requested={}, deleted={}",
-                    tenant, getCollectionName(), ids.size(), deleted);
+            log.info("bulkDeleteByIds completed — collection='{}', requested={}, deleted={}",
+                    getCollectionName(), ids.size(), deleted);
             return deleted;
         } catch (Exception ex) {
-            log.error("bulkDeleteByIds failed — tenant='{}', collection='{}', error={}",
-                    tenant, getCollectionName(), ex.getMessage(), ex);
+            log.error("bulkDeleteByIds failed — collection='{}', error={}",
+                    getCollectionName(), ex.getMessage(), ex);
             throw new IllegalStateException(DatabaseKeys.DELETE_FAILED);
         }
     }
 
     @Override
-    public long bulkDeleteByFilters(Map<String, Object> filters, String tenant) {
-        log.info("bulkDeleteByFilters called — tenant='{}', entity='{}', filterKeys={}",
-                tenant, getEntityClass().getSimpleName(), CollectionUtils.isEmpty(filters) ? "{}" : filters.keySet());
+    public long bulkDeleteByFilters(Map<String, Object> filters) {
+        log.info("bulkDeleteByFilters called — entity='{}', filterKeys={}",
+                getEntityClass().getSimpleName(), CollectionUtils.isEmpty(filters) ? "{}" : filters.keySet());
 
         if (CollectionUtils.isEmpty(filters)) {
-            log.warn("bulkDeleteByFilters — tenant='{}': empty filters provided for collection='{}'", tenant, getCollectionName());
+            log.warn("bulkDeleteByFilters — empty filters provided for collection='{}'", getCollectionName());
             throw new IllegalStateException(DatabaseKeys.INVALID_QUERY_PARAMETERS);
         }
-
-        MongoTemplate mongoTemplate = databaseService.changeDatabaseAndGetNewMongoTemplate(tenant);
 
         try {
             Query query = QueryBuilderUtil.buildQuery(filters);
             var result = mongoTemplate.remove(query, getEntityClass(), getCollectionName());
             long deleted = result.getDeletedCount();
 
-            log.info("bulkDeleteByFilters completed — tenant='{}', collection='{}', deleted={}",
-                    tenant, getCollectionName(), deleted);
+            log.info("bulkDeleteByFilters completed — collection='{}', deleted={}",
+                    getCollectionName(), deleted);
             return deleted;
         } catch (Exception ex) {
-            log.error("bulkDeleteByFilters failed — tenant='{}', collection='{}', error={}",
-                    tenant, getCollectionName(), ex.getMessage(), ex);
+            log.error("bulkDeleteByFilters failed — collection='{}', error={}",
+                    getCollectionName(), ex.getMessage(), ex);
             throw new IllegalStateException(DatabaseKeys.DELETE_FAILED);
         }
     }
 
     @Override
-    public long countByFilters(Map<String, Object> filters, String tenant) {
+    public long countByFilters(Map<String, Object> filters) {
         log.info(
-                "countByFilters called — tenant='{}', collection='{}', filters={}",
-                tenant,
+                "countByFilters called — collection='{}', filters={}",
                 getCollectionName(),
                 CollectionUtils.isEmpty(filters) ? "{}" : filters.keySet()
         );
 
         if (CollectionUtils.isEmpty(filters)) {
-            log.warn("countByFilters — tenant='{}': empty filters provided for collection='{}'", tenant, getCollectionName());
+            log.warn("countByFilters — empty filters provided for collection='{}'", getCollectionName());
         }
-
-        MongoTemplate mongoTemplate = databaseService.changeDatabaseAndGetNewMongoTemplate(tenant);
 
         try {
             Query query = QueryBuilderUtil.buildQuery(filters);
             long count = mongoTemplate.count(query, getEntityClass(), getCollectionName());
 
             log.info(
-                    "countByFilters completed — tenant='{}', collection='{}', count={}",
-                    tenant,
+                    "countByFilters completed — collection='{}', count={}",
                     getCollectionName(),
                     count
             );
             return count;
         } catch (Exception ex) {
             log.error(
-                    "countByFilters failed — tenant='{}', collection='{}', error={}",
-                    tenant,
+                    "countByFilters failed — collection='{}', error={}",
                     getCollectionName(),
                     ex.getMessage(),
                     ex

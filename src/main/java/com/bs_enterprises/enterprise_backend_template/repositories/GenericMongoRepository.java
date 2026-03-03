@@ -1,9 +1,9 @@
 package com.bs_enterprises.enterprise_backend_template.repositories;
 
 import com.bs_enterprises.enterprise_backend_template.repositories.impl.BaseMongoRepository;
-import com.bs_enterprises.enterprise_backend_template.services.base.DatabaseService;
 import com.bs_enterprises.enterprise_backend_template.services.base.IndexingService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.mongodb.core.MongoTemplate;
 
 /**
  * Generic concrete repository — supply entityClass + collectionName at construction time.
@@ -17,10 +17,10 @@ public class GenericMongoRepository<T> extends BaseMongoRepository<T> {
     public GenericMongoRepository(
             Class<T> entityClass,
             String collectionName,
-            DatabaseService databaseService,
+            MongoTemplate mongoTemplate,
             IndexingService indexingService
     ) {
-        super(databaseService, indexingService);
+        super(mongoTemplate, indexingService);
         this.entityClass = entityClass;
         this.collectionName = collectionName;
     }

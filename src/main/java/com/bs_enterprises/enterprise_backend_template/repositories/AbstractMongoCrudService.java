@@ -48,69 +48,64 @@ public abstract class AbstractMongoCrudService<E>
 
 
     @Override
-    public E create(E entity, String tenant) {
-        return repository.create(entity, tenant);
+    public E create(E entity) {
+        return repository.create(entity);
     }
 
     @Override
-    public E create(E entity, String tenant, String collectionName) {
-        return ((BaseMongoRepositoryContract<E>) repository).create(entity, tenant, collectionName);
+    public E create(E entity, String collectionName) {
+        return ((BaseMongoRepositoryContract<E>) repository).create(entity, collectionName);
     }
 
     @Override
-    public E update(String id, Map<String, Object> updates, String tenant) {
+    public E update(String id, Map<String, Object> updates) {
         Map<String, Object> cleanedUpdates = cleanUpdates(updates);
-        return repository.update(id, cleanedUpdates, tenant);
+        return repository.update(id, cleanedUpdates);
     }
 
     @Override
     public long bulkUpdateByFilters(
             Map<String, Object> filters,
-            Map<String, Object> updates,
-            String tenant
+            Map<String, Object> updates
     ) {
         Map<String, Object> cleanedUpdates = cleanUpdates(updates);
-        return repository.bulkUpdateByFilters(
-                filters, cleanedUpdates, tenant
-        );
+        return repository.bulkUpdateByFilters(filters, cleanedUpdates);
     }
 
     @Override
-    public void delete(String id, String tenant) {
-        repository.delete(id, tenant);
+    public void delete(String id) {
+        repository.delete(id);
     }
 
     @Override
-    public E getById(String id, String tenant) {
-        if (id == null || tenant == null) return null;
-        return repository.getById(id, tenant);
+    public E getById(String id) {
+        if (id == null) return null;
+        return repository.getById(id);
     }
 
     @Override
     public Page<E> search(
             Map<String, Object> searchParams,
             int page,
-            int size,
-            String tenant
+            int size
     ) {
-        return repository.search(searchParams, page, size, tenant);
+        return repository.search(searchParams, page, size);
     }
 
     @Override
-    public long bulkDeleteByIds(List<String> ids, String tenant) {
-        return repository.bulkDeleteByIds(ids, tenant);
+    public long bulkDeleteByIds(List<String> ids) {
+        return repository.bulkDeleteByIds(ids);
     }
 
     @Override
     public long bulkDeleteByFilters(
-            Map<String, Object> filters,
-            String tenant
+            Map<String, Object> filters
     ) {
-        return repository.bulkDeleteByFilters(filters, tenant);
+        return repository.bulkDeleteByFilters(filters);
     }
 
     @Override
-    public long countByFilters(Map<String, Object> filters, String tenant) {
-        return repository.countByFilters(filters, tenant);
+    public long countByFilters(Map<String, Object> filters) {
+        return repository.countByFilters(filters);
     }
 }

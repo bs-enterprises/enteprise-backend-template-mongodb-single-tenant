@@ -4,42 +4,43 @@ import com.bs_enterprises.enterprise_backend_template.models.keycloak.BulkOperat
 import com.bs_enterprises.enterprise_backend_template.models.keycloak.BulkOperationResponse;
 
 /**
- * Service for Keycloak bulk operations (deactivate, enable, delete)
+ * Service for Keycloak bulk operations (deactivate, enable, delete).
+ * Uses the single configured realm internally.
  */
 public interface KeycloakOperationsService {
 
     /**
-     * Get a valid access token for the given tenant/realm
-     * Handles token refresh if expired
-     * @param tenant the tenant/realm identifier
+     * Get a valid access token for the configured realm.
+     * Handles token refresh if expired.
+     *
      * @return valid access token
      */
-    String getValidAccessToken(String tenant);
+    String getValidAccessToken();
 
     /**
      * Bulk deactivate users in Keycloak
-     * @param realmName the Keycloak realm name
+     *
      * @param payload contains list of identifiers to deactivate
-     * @param token authorization token for the Keycloak realm
+     * @param token authorization token
      * @return BulkOperationResponse with success/failure details
      */
-    BulkOperationResponse bulkDeactivate(String realmName, BulkOperationPayload payload, String token);
+    BulkOperationResponse bulkDeactivate(BulkOperationPayload payload, String token);
 
     /**
      * Bulk enable users in Keycloak
-     * @param realmName the Keycloak realm name
+     *
      * @param payload contains list of identifiers to enable
-     * @param token authorization token for the Keycloak realm
+     * @param token authorization token
      * @return BulkOperationResponse with success/failure details
      */
-    BulkOperationResponse bulkEnable(String realmName, BulkOperationPayload payload, String token);
+    BulkOperationResponse bulkEnable(BulkOperationPayload payload, String token);
 
     /**
      * Bulk delete users in Keycloak
-     * @param realmName the Keycloak realm name
+     *
      * @param payload contains list of identifiers to delete
-     * @param token authorization token for the Keycloak realm
+     * @param token authorization token
      * @return BulkOperationResponse with success/failure details
      */
-    BulkOperationResponse bulkDelete(String realmName, BulkOperationPayload payload, String token);
+    BulkOperationResponse bulkDelete(BulkOperationPayload payload, String token);
 }

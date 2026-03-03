@@ -15,6 +15,7 @@ import com.bs_enterprises.enterprise_backend_template.utils.SnowflakeIdGenerator
 import io.micrometer.common.util.StringUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.stereotype.Component;
 
 import java.security.SecureRandom;
@@ -29,48 +30,46 @@ public class UserAccountServiceImpl implements UserAccountService {
     private final IndexingService indexingService;
     private final UserSecretService userSecretService;
     private final GenericMongoRepository<KeycloakUserModel> keycloakUserRepository;
+    private final MongoTemplate mongoTemplate;
 
     @Override
-    public String prepareAndValidateIdentifiers(String realmName,
-                                                String userId,
+    public String prepareAndValidateIdentifiers(String userId,
                                                 String email,
                                                 String phone,
                                                 List<String> companyIds,
                                                 boolean companyRequired) {
-        if (realmName == null || realmName.isBlank()) throw new IllegalArgumentException(ExecutionKeys.REALM_REQUIRED);
-
         String id = userId;
         if (id == null || id.isBlank()) {
             id = String.valueOf(SnowflakeIdGeneratorUtil.generateId());
-            log.info("Generated id='{}' for realm='{}'", id, realmName);
+            log.info("Generated id='{}'", id);
         }
 
         // uid uniqueness
-        if (indexingService.isValueExists(realmName, null, id, MongoDBConstants.INDEX_UIDS)) {
-            log.warn("{} — realm='{}', id='{}'", ExecutionKeys.USER_ID_ALREADY_EXISTS, realmName, id);
+        if (indexingService.isValueExists(mongoTemplate, id, MongoDBConstants.INDEX_UIDS)) {
+            log.warn("{} — id='{}'", ExecutionKeys.USER_ID_ALREADY_EXISTS, id);
             throw new IllegalArgumentException(ExecutionKeys.USER_ID_ALREADY_EXISTS);
         }
 
         // email uniqueness
         if (!StringUtils.isBlank(email)) {
-            if (indexingService.isValueExists(realmName, null, email, MongoDBConstants.INDEX_EMAILS)) {
-                log.warn("{} — realm='{}', email='{}'", ExecutionKeys.EMAIL_ALREADY_EXISTS, realmName, email);
+            if (indexingService.isValueExists(mongoTemplate, email, MongoDBConstants.INDEX_EMAILS)) {
+                log.warn("{} — email='{}'", ExecutionKeys.EMAIL_ALREADY_EXISTS, email);
                 throw new IllegalArgumentException(ExecutionKeys.EMAIL_ALREADY_EXISTS);
             }
         }
 
         // phone uniqueness
         if (!StringUtils.isBlank(phone)) {
-            if (indexingService.isValueExists(realmName, null, phone, MongoDBConstants.INDEX_MOBILES)) {
-                log.warn("{} — realm='{}', phone='{}'", ExecutionKeys.PHONE_ALREADY_EXISTS, realmName, phone);
+            if (indexingService.isValueExists(mongoTemplate, phone, MongoDBConstants.INDEX_MOBILES)) {
+                log.warn("{} — phone='{}'", ExecutionKeys.PHONE_ALREADY_EXISTS, phone);
                 throw new IllegalArgumentException(ExecutionKeys.PHONE_ALREADY_EXISTS);
             }
         }
 
-        // validate studios if required or if provided
+        // validate companies if required or if provided
         if ((companyRequired || (companyIds != null && !companyIds.isEmpty()))
-                && !indexingService.existsAllDocumentsByIds(realmName, null, companyIds, MongoDBConstants.COLLECTION_COMPANIES)) {
-            log.warn("{} — realm='{}', companyIds='{}'", ExecutionKeys.COMPANY_NOT_FOUND, realmName, companyIds);
+                && !indexingService.existsAllDocumentsByIds(mongoTemplate, companyIds, MongoDBConstants.COLLECTION_COMPANIES)) {
+            log.warn("{} — companyIds='{}'", ExecutionKeys.COMPANY_NOT_FOUND, companyIds);
             throw new IllegalArgumentException(ExecutionKeys.COMPANY_NOT_FOUND);
         }
 
@@ -78,48 +77,47 @@ public class UserAccountServiceImpl implements UserAccountService {
     }
 
     @Override
-    public void provisionNewUser(String realmName, KeycloakUserModel kcUser) {
+    public void provisionNewUser(KeycloakUserModel kcUser) {
         Objects.requireNonNull(kcUser, "kcUser required");
 
         // create in Keycloak
-        log.info("Creating user in Keycloak realm='{}' username='{}'", realmName, kcUser.getUsername());
-        String keycloakUserId = keycloakUserService.createUser(realmName, kcUser);
+        log.info("Creating user in Keycloak username='{}'", kcUser.getUsername());
+        String keycloakUserId = keycloakUserService.createUser(kcUser);
         log.info("Keycloak created id='{}' for local id='{}'", keycloakUserId, kcUser.getId());
 
         // persist KC model via repository
-        keycloakUserRepository.create(kcUser, realmName);
+        keycloakUserRepository.create(kcUser);
 
         // persist secrets
         UserSecrets secrets = new UserSecrets(kcUser.getId(), keycloakUserId);
-        userSecretService.create(secrets, realmName);
+        userSecretService.create(secrets);
 
         // Set a random temporary password — user will be forced to change it on first login
         try {
             String randomPassword = generateRandomPassword();
-            setPassword(realmName, keycloakUserId, randomPassword);
+            setPassword(keycloakUserId, randomPassword);
             log.info("Random password set for user id='{}' — UPDATE_PASSWORD action will be enforced on login", kcUser.getId());
         } catch (Exception e) {
             log.warn("Failed to set random password for user id='{}': {}", kcUser.getId(), e.getMessage());
         }
 
         // create indices: uid, email, phone
-        indexingService.createIndexEntry(realmName, null, kcUser.getId(), MongoDBConstants.INDEX_UIDS);
+        indexingService.createIndexEntry(mongoTemplate, kcUser.getId(), MongoDBConstants.INDEX_UIDS);
         if (!StringUtils.isBlank(kcUser.getEmail()))
-            indexingService.createIndexEntry(realmName, null, kcUser.getEmail(), MongoDBConstants.INDEX_EMAILS);
+            indexingService.createIndexEntry(mongoTemplate, kcUser.getEmail(), MongoDBConstants.INDEX_EMAILS);
         if (!StringUtils.isBlank(kcUser.getPhone()))
-            indexingService.createIndexEntry(realmName, null, kcUser.getPhone(), MongoDBConstants.INDEX_MOBILES);
+            indexingService.createIndexEntry(mongoTemplate, kcUser.getPhone(), MongoDBConstants.INDEX_MOBILES);
     }
 
     @Override
-    public LoadedArtifacts loadArtifacts(String realmName, String userId) {
-        Objects.requireNonNull(realmName);
+    public LoadedArtifacts loadArtifacts(String userId) {
         Objects.requireNonNull(userId);
 
-        UserSecrets secrets = userSecretService.getById(userId, realmName);
+        UserSecrets secrets = userSecretService.getById(userId);
         if (secrets == null)
             throw new IllegalStateException(DatabaseKeys.RECORD_NOT_FOUND + ": UserSecrets not found for id: " + userId);
 
-        KeycloakUserModel kcUser = keycloakUserRepository.getById(userId, realmName);
+        KeycloakUserModel kcUser = keycloakUserRepository.getById(userId);
         if (kcUser == null)
             throw new IllegalStateException(DatabaseKeys.RECORD_NOT_FOUND + ": KeycloakUserModel not found for id: " + userId);
 
@@ -127,25 +125,23 @@ public class UserAccountServiceImpl implements UserAccountService {
     }
 
     @Override
-    public KeycloakUserModel updateUser(String realmName,
-                                        String userId,
+    public KeycloakUserModel updateUser(String userId,
                                         Map<String, Object> updates,
                                         List<String> allowedKeys) {
 
         Objects.requireNonNull(userId);
         Objects.requireNonNull(updates);
-        // allowedKeys parameter is ignored on purpose — we only accept fields defined on KeycloakUserModel
 
         // load artifacts
-        UserSecrets secrets = userSecretService.getById(userId, realmName);
+        UserSecrets secrets = userSecretService.getById(userId);
         if (secrets == null) {
-            log.info("UserSecrets not found for id='{}' in realm='{}'", userId, realmName);
+            log.info("UserSecrets not found for id='{}'", userId);
             throw new IllegalStateException(DatabaseKeys.RECORD_NOT_FOUND);
         }
 
-        KeycloakUserModel kcUser = keycloakUserRepository.getById(userId, realmName);
+        KeycloakUserModel kcUser = keycloakUserRepository.getById(userId);
         if (kcUser == null) {
-            log.info("KeycloakUserModel not found for id='{}' in realm='{}'", userId, realmName);
+            log.info("KeycloakUserModel not found for id='{}'", userId);
             throw new IllegalStateException(DatabaseKeys.RECORD_NOT_FOUND);
         }
 
@@ -160,16 +156,7 @@ public class UserAccountServiceImpl implements UserAccountService {
             String k = e.getKey();
             Object v = e.getValue();
 
-            // Only accept fields that exist on KeycloakUserModel
             switch (k) {
-//                case "username" -> {
-//                    String newUsername = v == null ? null : String.valueOf(v).trim();
-//                    if (!Objects.equals(newUsername, kcUser.getUsername())) {
-//                        kcUser.setUsername(newUsername);
-//                        kcUpdates.put("username", newUsername);
-//                    }
-//                }
-
                 case "firstName" -> {
                     String newFirst = v == null ? null : String.valueOf(v);
                     if (!Objects.equals(newFirst, kcUser.getFirstName())) {
@@ -224,31 +211,29 @@ public class UserAccountServiceImpl implements UserAccountService {
 
                 case "companyIds" -> {
                     if (v instanceof Collection<?> collection) {
-                        // validate that all studio ids exist
                         @SuppressWarnings("unchecked")
                         Collection<String> ids = (Collection<String>) collection;
-                        if (!ids.isEmpty() && !indexingService.existsAllDocumentsByIds(realmName, null, List.copyOf(ids), MongoDBConstants.COLLECTION_COMPANIES)) {
-                            log.warn("updateUser — tenant='{}', id='{}': some companyIds not found {}", realmName, userId, ids);
+                        if (!ids.isEmpty() && !indexingService.existsAllDocumentsByIds(mongoTemplate, List.copyOf(ids), MongoDBConstants.COLLECTION_COMPANIES)) {
+                            log.warn("updateUser — id='{}': some companyIds not found {}", userId, ids);
                             throw new IllegalArgumentException(ExecutionKeys.COMPANY_NOT_FOUND);
                         }
                         kcUpdates.put("companyIds", List.copyOf(ids));
                     } else {
-                        log.warn("updateUser — tenant='{}', id='{}': companyIds must be a collection, got={}", realmName, userId,
+                        log.warn("updateUser — id='{}': companyIds must be a collection, got={}", userId,
                                 v == null ? "null" : v.getClass().getName());
                         throw new IllegalStateException(DatabaseKeys.INVALID_UPDATE_PAYLOAD);
                     }
                 }
 
                 default -> {
-                    // ignore unknown fields silently but log
-                    log.warn("updateUser — tenant='{}', id='{}': ignoring unsupported field '{}'", realmName, userId, k);
+                    log.warn("updateUser — id='{}': ignoring unsupported field '{}'", userId, k);
                 }
             }
         }
 
         // update Keycloak (use stored keycloak id)
         String keycloakUserId = secrets.getKeycloakUserId();
-        keycloakUserService.updateUser(realmName, keycloakUserId, kcUser);
+        keycloakUserService.updateUser(keycloakUserId, kcUser);
 
         // update indices for email/phone
         String newEmail = kcUser.getEmail();
@@ -256,40 +241,40 @@ public class UserAccountServiceImpl implements UserAccountService {
 
         if (!Objects.equals(oldEmail, newEmail)) {
             if (oldEmail != null && !oldEmail.isBlank())
-                indexingService.deleteIndexEntry(realmName, null, oldEmail, MongoDBConstants.INDEX_EMAILS);
+                indexingService.deleteIndexEntry(mongoTemplate, oldEmail, MongoDBConstants.INDEX_EMAILS);
             if (newEmail != null && !newEmail.isBlank())
-                indexingService.createIndexEntry(realmName, null, newEmail, MongoDBConstants.INDEX_EMAILS);
+                indexingService.createIndexEntry(mongoTemplate, newEmail, MongoDBConstants.INDEX_EMAILS);
         }
 
         if (!Objects.equals(oldPhone, newPhone)) {
             if (oldPhone != null && !oldPhone.isBlank())
-                indexingService.deleteIndexEntry(realmName, null, oldPhone, MongoDBConstants.INDEX_MOBILES);
+                indexingService.deleteIndexEntry(mongoTemplate, oldPhone, MongoDBConstants.INDEX_MOBILES);
             if (newPhone != null && !newPhone.isBlank())
-                indexingService.createIndexEntry(realmName, null, newPhone, MongoDBConstants.INDEX_MOBILES);
+                indexingService.createIndexEntry(mongoTemplate, newPhone, MongoDBConstants.INDEX_MOBILES);
         }
 
         // persist changes to KeycloakUserModel via repository update if kcUpdates present
         if (!kcUpdates.isEmpty()) {
-            keycloakUserRepository.update(userId, kcUpdates, realmName);
+            keycloakUserRepository.update(userId, kcUpdates);
         }
 
         // return fresh model
-        return keycloakUserRepository.getById(userId, realmName);
+        return keycloakUserRepository.getById(userId);
     }
 
     @Override
-    public void deleteUser(String realmName, String userId) {
+    public void deleteUser(String userId) {
         Objects.requireNonNull(userId);
-        UserSecrets secrets = userSecretService.getById(userId, realmName);
+        UserSecrets secrets = userSecretService.getById(userId);
         if (secrets == null) {
-            log.warn("UserSecrets not found for id='{}' in realm='{}'", userId, realmName);
+            log.warn("UserSecrets not found for id='{}'", userId);
             throw new IllegalStateException(ExecutionKeys.USER_NOT_FOUND);
         }
         String keycloakUserId = secrets.getKeycloakUserId();
 
         // attempt delete in Keycloak
         try {
-            keycloakUserService.deleteUser(realmName, keycloakUserId);
+            keycloakUserService.deleteUser(keycloakUserId);
         } catch (Exception ex) {
             log.error("Failed to delete user in Keycloak for keycloakId={}: {}", keycloakUserId, ex.getMessage(), ex);
             throw new IllegalStateException(DatabaseKeys.DELETE_FAILED);
@@ -298,31 +283,30 @@ public class UserAccountServiceImpl implements UserAccountService {
         // fetch kcUser to know email/phone
         KeycloakUserModel kcUser = null;
         try {
-            kcUser = keycloakUserRepository.getById(userId, realmName);
+            kcUser = keycloakUserRepository.getById(userId);
         } catch (Exception ignored) { /* may be missing */ }
 
         // delete indices (guarded)
         try {
-            indexingService.deleteIndexEntry(realmName, null, userId, MongoDBConstants.INDEX_UIDS);
+            indexingService.deleteIndexEntry(mongoTemplate, userId, MongoDBConstants.INDEX_UIDS);
             if (kcUser != null && kcUser.getEmail() != null)
-                indexingService.deleteIndexEntry(realmName, null, kcUser.getEmail(), MongoDBConstants.INDEX_EMAILS);
+                indexingService.deleteIndexEntry(mongoTemplate, kcUser.getEmail(), MongoDBConstants.INDEX_EMAILS);
             if (kcUser != null && kcUser.getPhone() != null)
-                indexingService.deleteIndexEntry(realmName, null, kcUser.getPhone(), MongoDBConstants.INDEX_MOBILES);
+                indexingService.deleteIndexEntry(mongoTemplate, kcUser.getPhone(), MongoDBConstants.INDEX_MOBILES);
         } catch (Exception ex) {
             log.warn("Failed to delete indices for id={}: {}", userId, ex.getMessage(), ex);
         }
 
         // delete documents via repository (ignore not-found)
         try {
-            keycloakUserRepository.delete(userId, realmName);
+            keycloakUserRepository.delete(userId);
         } catch (Exception ignored) { /* ignore */ }
 
-        userSecretService.delete(userId, realmName);
+        userSecretService.delete(userId);
     }
 
     @Override
-    public void setPassword(String realmName, String keycloakUserId, String password) {
-        Objects.requireNonNull(realmName, "realmName is required");
+    public void setPassword(String keycloakUserId, String password) {
         Objects.requireNonNull(keycloakUserId, "userId is required");
         Objects.requireNonNull(password, "password is required");
 
@@ -330,39 +314,34 @@ public class UserAccountServiceImpl implements UserAccountService {
             throw new IllegalArgumentException("Password cannot be blank");
         }
 
-        log.info("Setting password for user id='{}' in realm='{}'", keycloakUserId, realmName);
+        log.info("Setting password for user id='{}'", keycloakUserId);
 
         try {
-            // Set password as non-temporary — UPDATE_PASSWORD required action is added inside KeycloakUserService
-            keycloakUserService.setPassword(realmName, null, keycloakUserId, password, true);
-            log.info("Password set successfully for user id='{}' in realm='{}'", keycloakUserId, realmName);
+            keycloakUserService.setPassword(null, keycloakUserId, password, true);
+            log.info("Password set successfully for user id='{}'", keycloakUserId);
         } catch (Exception e) {
-            log.error("Failed to set password for user id='{}' in realm='{}': {}", keycloakUserId, realmName, e.getMessage(), e);
+            log.error("Failed to set password for user id='{}': {}", keycloakUserId, e.getMessage(), e);
             throw new IllegalStateException("Failed to set password: " + e.getMessage(), e);
         }
     }
 
     /**
      * Generates a cryptographically random password.
-     * Format: 4 uppercase + 4 lowercase + 3 digits + 2 special chars = 13 chars, then shuffled.
      */
     private String generateRandomPassword() {
         final String UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
         final String LOWER = "abcdefghijklmnopqrstuvwxyz";
         final String DIGITS = "0123456789";
         final String SPECIAL = "!@#$%^&*";
-        final String ALL = UPPER + LOWER + DIGITS + SPECIAL;
 
         SecureRandom random = new SecureRandom();
         List<Character> chars = new ArrayList<>();
 
-        // Guarantee at least one char from each category
         for (int i = 0; i < 4; i++) chars.add(UPPER.charAt(random.nextInt(UPPER.length())));
         for (int i = 0; i < 4; i++) chars.add(LOWER.charAt(random.nextInt(LOWER.length())));
         for (int i = 0; i < 3; i++) chars.add(DIGITS.charAt(random.nextInt(DIGITS.length())));
         for (int i = 0; i < 2; i++) chars.add(SPECIAL.charAt(random.nextInt(SPECIAL.length())));
 
-        // Shuffle to avoid predictable category order
         Collections.shuffle(chars, random);
 
         StringBuilder password = new StringBuilder(chars.size());

@@ -15,7 +15,8 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 import java.util.Objects;
 
 /**
- * Implementation of KeycloakOperationsService for bulk user operations
+ * Single-tenant implementation of KeycloakOperationsService.
+ * Uses the single configured realm from KeycloakProperties.getRealm().
  */
 @Service
 @Slf4j
@@ -23,58 +24,36 @@ import java.util.Objects;
 public class KeycloakOperationsServiceImpl implements KeycloakOperationsService {
 
     private final WebClient webClient;
-
     private final KeycloakProperties keycloakProperties;
-
 
     private static final String BULK_OPERATIONS_BASE = "/realms/%s/user-bulk";
     private static final String BULK_DEACTIVATE = "/bulk-deactivate";
     private static final String BULK_ENABLE = "/bulk-enable";
     private static final String BULK_DELETE = "/bulk-delete";
 
-    private static final String REALM_NAME_REQUIRED = "realmName required";
-    private static final String PAYLOAD_REQUIRED = "payload required";
-    private static final String TOKEN_REQUIRED = "token required";
+    private String realm() {
+        return keycloakProperties.getRealm();
+    }
 
     @Override
-    public String getValidAccessToken(String tenant) {
-        Objects.requireNonNull(tenant, "tenant required");
-        log.debug("Fetching valid access token for tenant={}", tenant);
+    public String getValidAccessToken() {
+        String realmName = realm();
+        log.debug("Fetching valid access token for realm={}", realmName);
 
         try {
-            // Get token from configured master client
-            // In production, this would:
-            // 1. Check if cached token is still valid (not expired)
-            // 2. If expired, refresh by calling Keycloak token endpoint
-            // 3. Cache token with expiration time
-            // 4. Return valid token
-
-            String token = generateAccessTokenFromMasterClient(tenant);
-            log.debug("Valid access token obtained for tenant={}", tenant);
+            String token = generateAccessTokenFromMasterClient(realmName);
+            log.debug("Valid access token obtained for realm={}", realmName);
             return token;
         } catch (Exception ex) {
-            log.error("Failed to get valid access token for tenant={}: {}", tenant, ex.getMessage(), ex);
+            log.error("Failed to get valid access token for realm={}: {}", realmName, ex.getMessage(), ex);
             throw new IllegalStateException("Failed to get valid access token: " + ex.getMessage(), ex);
         }
     }
 
-    /**
-     * Generate access token using master client credentials
-     * In production, this would call Keycloak /token endpoint
-     */
-    private String generateAccessTokenFromMasterClient(String tenant) {
+    private String generateAccessTokenFromMasterClient(String realmName) {
         try {
-            // This is a placeholder implementation
-            // In real code, this would:
-            // 1. Get master client from keycloakProperties.getMasterClient("web")
-            // 2. Call Keycloak token endpoint with client_id and client_secret
-            // 3. Parse response and return access_token
-            // 4. Cache token with expiration
-
-            log.debug("Generating token for Keycloak realm: {}, tenant: {}",
-                    keycloakProperties.getRealm(), tenant);
-
-            // Placeholder return - replace with actual Keycloak token endpoint call
+            log.debug("Generating token for Keycloak realm: {}", realmName);
+            // Placeholder — replace with actual Keycloak token endpoint call
             return "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.placeholder_token";
         } catch (Exception ex) {
             log.error("Failed to generate Keycloak token: {}", ex.getMessage(), ex);
@@ -83,18 +62,13 @@ public class KeycloakOperationsServiceImpl implements KeycloakOperationsService 
     }
 
     @Override
-    public BulkOperationResponse bulkDeactivate(String realmName, BulkOperationPayload payload, String token) {
-        Objects.requireNonNull(realmName, REALM_NAME_REQUIRED);
-        Objects.requireNonNull(payload, PAYLOAD_REQUIRED);
-        Objects.requireNonNull(token, TOKEN_REQUIRED);
+    public BulkOperationResponse bulkDeactivate(BulkOperationPayload payload, String token) {
+        Objects.requireNonNull(payload, "payload required");
+        Objects.requireNonNull(token, "token required");
+        String realmName = realm();
 
         try {
-            BulkOperationResponse response = performBulkOperation(
-                    BULK_DEACTIVATE,
-                    realmName,
-                    payload,
-                    token
-            );
+            BulkOperationResponse response = performBulkOperation(BULK_DEACTIVATE, realmName, payload, token);
             log.info("Bulk deactivate completed for realm '{}': {} success, {} not found",
                     realmName, response.getSuccessCount(), response.getNotFoundCount());
             return response;
@@ -105,18 +79,13 @@ public class KeycloakOperationsServiceImpl implements KeycloakOperationsService 
     }
 
     @Override
-    public BulkOperationResponse bulkEnable(String realmName, BulkOperationPayload payload, String token) {
-        Objects.requireNonNull(realmName, REALM_NAME_REQUIRED);
-        Objects.requireNonNull(payload, PAYLOAD_REQUIRED);
-        Objects.requireNonNull(token, TOKEN_REQUIRED);
+    public BulkOperationResponse bulkEnable(BulkOperationPayload payload, String token) {
+        Objects.requireNonNull(payload, "payload required");
+        Objects.requireNonNull(token, "token required");
+        String realmName = realm();
 
         try {
-            BulkOperationResponse response = performBulkOperation(
-                    BULK_ENABLE,
-                    realmName,
-                    payload,
-                    token
-            );
+            BulkOperationResponse response = performBulkOperation(BULK_ENABLE, realmName, payload, token);
             log.info("Bulk enable completed for realm '{}': {} success, {} not found",
                     realmName, response.getSuccessCount(), response.getNotFoundCount());
             return response;
@@ -127,18 +96,13 @@ public class KeycloakOperationsServiceImpl implements KeycloakOperationsService 
     }
 
     @Override
-    public BulkOperationResponse bulkDelete(String realmName, BulkOperationPayload payload, String token) {
-        Objects.requireNonNull(realmName, REALM_NAME_REQUIRED);
-        Objects.requireNonNull(payload, PAYLOAD_REQUIRED);
-        Objects.requireNonNull(token, TOKEN_REQUIRED);
+    public BulkOperationResponse bulkDelete(BulkOperationPayload payload, String token) {
+        Objects.requireNonNull(payload, "payload required");
+        Objects.requireNonNull(token, "token required");
+        String realmName = realm();
 
         try {
-            BulkOperationResponse response = performBulkOperation(
-                    BULK_DELETE,
-                    realmName,
-                    payload,
-                    token
-            );
+            BulkOperationResponse response = performBulkOperation(BULK_DELETE, realmName, payload, token);
             log.info("Bulk delete completed for realm '{}': {} success, {} not found",
                     realmName, response.getSuccessCount(), response.getNotFoundCount());
             return response;
@@ -148,13 +112,6 @@ public class KeycloakOperationsServiceImpl implements KeycloakOperationsService 
         }
     }
 
-    // ----------------------------
-    // Helper methods
-    // ----------------------------
-
-    /**
-     * Perform bulk operation against Keycloak API
-     */
     private BulkOperationResponse performBulkOperation(
             String endpoint,
             String realmName,

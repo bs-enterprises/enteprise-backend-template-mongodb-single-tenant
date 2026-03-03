@@ -12,8 +12,7 @@ public interface UserAccountService {
      * Ensure id exists (generate if missing) and perform uniqueness checks for uid/email/phone.
      * Returns the final id to use.
      */
-    String prepareAndValidateIdentifiers(String realmName,
-                                         String userId,
+    String prepareAndValidateIdentifiers(String userId,
                                          String email,
                                          String phone,
                                          List<String> companyIds,
@@ -26,39 +25,37 @@ public interface UserAccountService {
      * - persist UserSecrets via UserSecretService
      * - create index entries for uid/email/phone
      */
-    void provisionNewUser(String realmName, KeycloakUserModel kcUser);
+    void provisionNewUser(KeycloakUserModel kcUser);
 
     /**
      * Load essentials for a user: KeycloakUserModel and UserSecrets. Throws if missing.
      */
-    LoadedArtifacts loadArtifacts(String realmName, String userId);
+    LoadedArtifacts loadArtifacts(String userId);
 
     /**
      * Apply updates to kcUser, manage index updates for email/phone and persist.
      * AllowedKeys controls which kcUser fields this method will accept updates for.
      * Returns the persisted KeycloakUserModel.
      */
-    KeycloakUserModel updateUser(String realmName,
-                                 String userId,
+    KeycloakUserModel updateUser(String userId,
                                  Map<String, Object> updates,
                                  List<String> allowedKeys);
 
     /**
      * Delete common user resources: delete in Keycloak, delete indices, remove stored user doc and secrets.
      */
-    void deleteUser(String realmName, String userId);
+    void deleteUser(String userId);
 
     /**
      * Set password for a user.
      * Uses the phone number as default password during user provisioning.
      * Sets the password as non-temporary, allowing users to login with this password.
      *
-     * @param realmName the realm/tenant identifier
      * @param userId the user identifier
      * @param password the password to set
      * @throws IllegalArgumentException if password is blank
      * @throws IllegalStateException if UserSecrets not found or password setting fails
      */
-    void setPassword(String realmName, String userId, String password);
+    void setPassword(String userId, String password);
 
 }
